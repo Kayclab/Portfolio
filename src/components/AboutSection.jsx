@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -14,8 +14,8 @@ export default function AboutSection() {
   const sectionRef = useRef(null);
   const bioRef = useRef(null);
   const stabiloRef = useRef(null);
-  const [taglineShine, setTaglineShine] = useState({ x: 50, y: 50, active: false });
-  const [eduShine, setEduShine] = useState({ x: 50, y: 50, active: false });
+  const taglineShineRef = useRef(null);
+  const eduShineRef = useRef(null);
 
   // Scroll-driven progressive bolding on the bio + reversible stabilo highlight
   useEffect(() => {
@@ -79,21 +79,23 @@ export default function AboutSection() {
   }, []);
 
   const handleTaglineMove = (e) => {
+    const shineEl = taglineShineRef.current;
+    if (!shineEl) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    setTaglineShine({
-      x: ((e.clientX - rect.left) / rect.width) * 100,
-      y: ((e.clientY - rect.top) / rect.height) * 100,
-      active: true,
-    });
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    shineEl.style.opacity = '1';
+    shineEl.style.background = `radial-gradient(150px circle at ${x}% ${y}%, rgba(255,255,255,0.28), transparent 70%)`;
   };
 
   const handleEduMove = (e) => {
+    const shineEl = eduShineRef.current;
+    if (!shineEl) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    setEduShine({
-      x: ((e.clientX - rect.left) / rect.width) * 100,
-      y: ((e.clientY - rect.top) / rect.height) * 100,
-      active: true,
-    });
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    shineEl.style.opacity = '1';
+    shineEl.style.background = `radial-gradient(200px circle at ${x}% ${y}%, rgba(255,255,255,0.24), transparent 72%)`;
   };
 
   return (
@@ -117,9 +119,13 @@ export default function AboutSection() {
           transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
         >
           <img
-            src="/hello.svg"
+            src="/hello.webp"
             alt="Hello — Kaila Puteri Iskandar"
             className="about-hello-full"
+            width={1192}
+            height={1248}
+            loading="lazy"
+            decoding="async"
             draggable={false}
           />
         </motion.div>
@@ -139,16 +145,16 @@ export default function AboutSection() {
           <div
             className="about-tagline-wrap"
             onPointerMove={handleTaglineMove}
-            onPointerLeave={() => setTaglineShine((p) => ({ ...p, active: false }))}
+            onPointerLeave={() => {
+              if (taglineShineRef.current) taglineShineRef.current.style.opacity = '0';
+            }}
           >
             <span ref={stabiloRef} className="about-tagline-bg" aria-hidden="true" />
             <span
+              ref={taglineShineRef}
               className="cursor-shine"
               aria-hidden="true"
-              style={{
-                opacity: taglineShine.active ? 1 : 0,
-                background: `radial-gradient(150px circle at ${taglineShine.x}% ${taglineShine.y}%, rgba(255,255,255,0.28), transparent 70%)`,
-              }}
+              style={{ opacity: 0 }}
             />
             <span className="about-tagline-text">
               Always curious, always learning, always creating.
@@ -166,15 +172,15 @@ export default function AboutSection() {
             <div
               className="education-card shining-surface"
               onPointerMove={handleEduMove}
-              onPointerLeave={() => setEduShine((p) => ({ ...p, active: false }))}
+              onPointerLeave={() => {
+                if (eduShineRef.current) eduShineRef.current.style.opacity = '0';
+              }}
             >
               <span
+                ref={eduShineRef}
                 className="cursor-shine"
                 aria-hidden="true"
-                style={{
-                  opacity: eduShine.active ? 1 : 0,
-                  background: `radial-gradient(200px circle at ${eduShine.x}% ${eduShine.y}%, rgba(255,255,255,0.24), transparent 72%)`,
-                }}
+                style={{ opacity: 0 }}
               />
               <div className="education-dashed">
                 <span className="education-heading">Education</span>
@@ -189,9 +195,13 @@ export default function AboutSection() {
             </div>
 
             <motion.img
-              src="/Logo%20IPB.svg"
+              src="/Logo%20IPB.webp"
               alt="Logo Institut Pertanian Bogor"
               className="ipb-logo-sway"
+              width={346}
+              height={346}
+              loading="lazy"
+              decoding="async"
               animate={{
                 x: [-6, 6, -6],
                 rotate: [-4, 4, -4],

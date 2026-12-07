@@ -15,20 +15,42 @@ const NAV_ITEMS = [
 
 export default function Navbar({ onNavigate }) {
   const headerRef = useRef(null);
-  const [shinePos, setShinePos] = useState({ x: 50, y: 50, active: false });
+  const navRef = useRef(null);
+  const shineRef = useRef(null);
   const [hoveredItem, setHoveredItem] = useState(null);
   const [activeSection, setActiveSection] = useState(null);
   const [isNavHovered, setIsNavHovered] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+
+  // Collapse expanded mobile navbar cleanly when tapping anywhere outside it
+  useEffect(() => {
+    if (!isNavHovered) return;
+    const onOutsidePointerDown = (e) => {
+      if (navRef.current && !navRef.current.contains(e.target)) {
+        setIsNavHovered(false);
+        setHoveredItem(null);
+      }
+    };
+    document.addEventListener('pointerdown', onOutsidePointerDown, { passive: true });
+    return () => document.removeEventListener('pointerdown', onOutsidePointerDown);
+  }, [isNavHovered]);
 
   useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
 
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let scrollRaf = 0;
+    let lastScrolled = null;
+    let lastActive = undefined;
 
-    const onScroll = () => {
-      setIsScrolled(window.scrollY > window.innerHeight * 0.45);
+    const measureScroll = () => {
+      scrollRaf = 0;
+      const nextScrolled = window.scrollY > window.innerHeight * 0.45;
+      if (nextScrolled !== lastScrolled) {
+        lastScrolled = nextScrolled;
+        setIsScrolled(nextScrolled);
+      }
 
       const triggerY = window.innerHeight * 0.42;
       let current = null;
@@ -40,9 +62,19 @@ export default function Navbar({ onNavigate }) {
           current = item.label;
         }
       }
-      setActiveSection(current);
+      if (current !== lastActive) {
+        lastActive = current;
+        setActiveSection(current);
+      }
     };
-    onScroll();
+
+    const onScroll = () => {
+      if (!scrollRaf) {
+        scrollRaf = requestAnimationFrame(measureScroll);
+      }
+    };
+
+    measureScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
 
     const ctx = gsap.context(() => {
@@ -79,6 +111,7 @@ export default function Navbar({ onNavigate }) {
     }, headerRef);
 
     return () => {
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
       window.removeEventListener('scroll', onScroll);
       ctx.revert();
     };
@@ -91,6 +124,10 @@ export default function Navbar({ onNavigate }) {
       e.preventDefault();
       onNavigate(href);
     }
+    if (window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 860) {
+      setIsNavHovered(false);
+      setHoveredItem(null);
+    }
   };
 
   const handlePointerEnter = () => {
@@ -98,14 +135,19 @@ export default function Navbar({ onNavigate }) {
   };
 
   const handlePointerMove = (e) => {
+    const shineEl = shineRef.current;
+    if (!shineEl) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * 100;
     const y = ((e.clientY - rect.top) / rect.height) * 100;
-    setShinePos({ x, y, active: true });
+    shineEl.style.opacity = '1';
+    shineEl.style.background = `radial-gradient(200px circle at ${x}% ${y}%, rgba(255,255,255,0.28), rgba(255,255,255,0.06) 45%, transparent 72%)`;
   };
 
   const handlePointerLeave = () => {
-    setShinePos((prev) => ({ ...prev, active: false }));
+    if (shineRef.current) {
+      shineRef.current.style.opacity = '0';
+    }
     setHoveredItem(null);
     setIsNavHovered(false);
   };
@@ -113,6 +155,7 @@ export default function Navbar({ onNavigate }) {
   return (
     <header ref={headerRef} className="navbar-wrap">
       <motion.nav
+        ref={navRef}
         layout
         className={`shining-navbar ${isCompact ? 'is-compact' : ''}`}
         aria-label="Navigasi utama"
@@ -132,12 +175,10 @@ export default function Navbar({ onNavigate }) {
       >
         {/* Shining metallic spotlight ONLY when cursor touches navbar */}
         <span
+          ref={shineRef}
           className="cursor-shine"
           aria-hidden="true"
-          style={{
-            opacity: shinePos.active ? 1 : 0,
-            background: `radial-gradient(200px circle at ${shinePos.x}% ${shinePos.y}%, rgba(255,255,255,0.28), rgba(255,255,255,0.06) 45%, transparent 72%)`,
-          }}
+          style={{ opacity: 0 }}
         />
 
         <AnimatePresence mode="popLayout" initial={false}>
@@ -153,9 +194,11 @@ export default function Navbar({ onNavigate }) {
               aria-label="Buka menu navigasi"
             >
               <img
-                src="/Stiker%20kaila.png"
+                src="/Stiker%20kaila.webp"
                 alt="Menu"
                 className="navbar-compact-sticker"
+                loading="lazy"
+                decoding="async"
                 draggable={false}
               />
             </motion.button>

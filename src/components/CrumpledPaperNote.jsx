@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import CrumpledPaperReveal from './CrumpledPaperReveal.jsx';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+
+const CrumpledPaperReveal = lazy(() => import('./CrumpledPaperReveal.jsx'));
 
 function createNoteDataUrl() {
   if (typeof document === 'undefined') return '';
@@ -29,12 +30,36 @@ function createNoteDataUrl() {
 }
 
 export default function CrumpledPaperNote() {
-  const [noteSrc, setNoteSrc] = useState(() => createNoteDataUrl());
+  const hostRef = useRef(null);
+  const [shouldLoad, setShouldLoad] = useState(false);
+  const [noteSrc, setNoteSrc] = useState('');
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth <= 860 : false
   );
 
+  // Defer downloading & initializing the 235 KB WebGL cloth simulation until near viewport
   useEffect(() => {
+    const el = hostRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setShouldLoad(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShouldLoad(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '500px 0px 500px 0px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!shouldLoad) return;
+    setNoteSrc(createNoteDataUrl());
     let cancelled = false;
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
@@ -43,40 +68,49 @@ export default function CrumpledPaperNote() {
         }
       });
     }
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldLoad]);
 
+  useEffect(() => {
     const onResize = () => setIsMobile(window.innerWidth <= 860);
     window.addEventListener('resize', onResize, { passive: true });
     return () => {
-      cancelled = true;
       window.removeEventListener('resize', onResize);
     };
   }, []);
 
-  if (!noteSrc) return null;
+  const w = isMobile ? 156 : 210;
+  const h = isMobile ? 117 : 158;
 
   return (
-    <div className="skills-paper-corner">
-      <CrumpledPaperReveal
-        image={noteSrc}
-        alt="Keep Scrolling :)"
-        trigger="click"
-        startState="crumpled"
-        fold="thirds"
-        shape={2}
-        ratio="4:3"
-        paper="#F4F0E7"
-        border="0px"
-        radius="6px"
-        creases={68}
-        finish="satin"
-        light={65}
-        ballSize={110}
-        shadow="rgba(28, 22, 14, 0.40)"
-        style={{
-          width: isMobile ? 156 : 210,
-          height: isMobile ? 117 : 158,
-        }}
-      />
+    <div ref={hostRef} className="skills-paper-corner" style={{ minWidth: w, minHeight: h }}>
+      {shouldLoad && noteSrc ? (
+        <Suspense fallback={<div style={{ width: w, height: h }} aria-hidden="true" />}>
+          <CrumpledPaperReveal
+            image={noteSrc}
+            alt="Keep Scrolling :)"
+            trigger="click"
+            startState="crumpled"
+            fold="thirds"
+            shape={2}
+            ratio="4:3"
+            paper="#F4F0E7"
+            border="0px"
+            radius="6px"
+            creases={68}
+            finish="satin"
+            light={65}
+            ballSize={110}
+            shadow="rgba(28, 22, 14, 0.40)"
+            style={{
+              width: w,
+              height: h,
+            }}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

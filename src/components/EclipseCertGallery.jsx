@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
+import { lockPageScroll, unlockPageScroll } from '../utils/scrollLock.js';
 
 const TAU = Math.PI * 2;
 const FRONT_ANGLE = Math.PI / 2;
@@ -89,7 +90,7 @@ export default function EclipseCertGallery({ certificates = [] }) {
     return () => mq.removeEventListener?.('change', sync);
   }, []);
 
-  const tickRef = useRef(() => {});
+  const tickRef = useRef(() => { });
 
   const wake = () => {
     if (!activeRef.current || rafRef.current || popupOpenRef.current) return;
@@ -155,9 +156,9 @@ export default function EclipseCertGallery({ certificates = [] }) {
 
     if (W > 0 && H > 0 && n > 0) {
       const parallax = 0.42;
-      const respScale = Math.min(1, Math.max(0.54, W / 1180));
-      const rx = (W / 2) * 0.86;
-      const ry = (H / 2) * 0.78 * (1 + st.py * parallax * 0.14);
+      const respScale = W < 440 ? Math.max(0.46, W / 900) : Math.min(1, Math.max(0.54, W / 1180));
+      const rx = (W / 2) * (W < 480 ? 0.82 : 0.86);
+      const ry = (H / 2) * (W < 480 ? 0.72 : 0.78) * (1 + st.py * parallax * 0.14);
       const tiltDeg = -7 + st.px * parallax * 4;
       const tiltRad = (tiltDeg * Math.PI) / 180;
       const cosT = Math.cos(tiltRad);
@@ -235,8 +236,8 @@ export default function EclipseCertGallery({ certificates = [] }) {
           st.hovered === i
             ? 980
             : passOver
-            ? 600 + Math.round(depth * 300)
-            : Math.round(depth * 400)
+              ? 600 + Math.round(depth * 300)
+              : Math.round(depth * 400)
         );
         el.style.pointerEvents = introAlpha < 0.35 ? 'none' : 'auto';
 
@@ -338,8 +339,7 @@ export default function EclipseCertGallery({ certificates = [] }) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = 0;
       }
-      const prevOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
+      lockPageScroll();
       const onKeyDown = (e) => {
         if (e.key === 'Escape') setPopupIdx(null);
         if (e.key === 'ArrowRight') setPopupIdx((v) => (v === null ? null : (v + 1) % n));
@@ -347,7 +347,7 @@ export default function EclipseCertGallery({ certificates = [] }) {
       };
       window.addEventListener('keydown', onKeyDown);
       return () => {
-        document.body.style.overflow = prevOverflow;
+        unlockPageScroll();
         window.removeEventListener('keydown', onKeyDown);
       };
     } else {
@@ -376,55 +376,73 @@ export default function EclipseCertGallery({ certificates = [] }) {
     st.dragVel = 0;
     st.vel = 0;
 
+    const isTouchPointer = e.pointerType === 'touch';
+    let lockedAxis = isTouchPointer ? null : 'x';
+
     const onMove = (ev) => {
       if (!st.dragging) return;
-      const dx = ev.clientX - st.lastX;
-      if (Math.abs(ev.clientX - st.startX) + Math.abs(ev.clientY - st.startY) > 6) {
-        st.dragMoved = true;
-        el.style.cursor = 'grabbing';
+      const totalDx = ev.clientX - st.startX;
+      const totalDy = ev.clientY - st.startY;
+
+      // On touch screens, yield immediately to vertical page scrolling if the swipe is vertical
+      if (lockedAxis === null) {
+        if (Math.abs(totalDx) + Math.abs(totalDy) < 8) return;
+        if (Math.abs(totalDy) > Math.abs(totalDx) * 1.1) {
+          lockedAxis = 'y';
+          st.dragging = false;
+          onUp();
+          return;
+        }
+        lockedAxis = 'x';
       }
-      const rx = Math.max(80, (st.W / 2) * 0.86);
-      const deltaAng = (st.dragSign * dx) / rx;
-      st.offset += deltaAng;
-      const now = performance.now();
-      const dtSec = Math.max(1, now - st.lastT) / 1000;
-      st.dragVel = st.dragVel * 0.6 + (deltaAng / dtSec) * 0.4;
-      st.lastX = ev.clientX;
-      st.lastT = now;
+
+      const dx = ev.clientX - st.lastX;
+        if (Math.abs(totalDx) + Math.abs(totalDy) > 6) {
+          st.dragMoved = true;
+          el.style.cursor = 'grabbing';
+        }
+        const rx = Math.max(80, (st.W / 2) * 0.86);
+        const deltaAng = (st.dragSign * dx) / rx;
+        st.offset += deltaAng;
+        const now = performance.now();
+        const dtSec = Math.max(1, now - st.lastT) / 1000;
+        st.dragVel = st.dragVel * 0.6 + (deltaAng / dtSec) * 0.4;
+        st.lastX = ev.clientX;
+        st.lastT = now;
+        wake();
+      };
+
+      const onUp = () => {
+        st.dragging = false;
+        const recent = performance.now() - st.lastT < 90;
+        st.vel = recent ? Math.max(-7, Math.min(7, st.dragVel)) : 0;
+        el.style.cursor = '';
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        wake();
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    };
+
+    const handlePointerMoveParallax = (e) => {
+      const el = rootRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const st = stateRef.current;
+      st.tpx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+      st.tpy = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
       wake();
     };
 
-    const onUp = () => {
-      st.dragging = false;
-      const recent = performance.now() - st.lastT < 90;
-      st.vel = recent ? Math.max(-7, Math.min(7, st.dragVel)) : 0;
-      el.style.cursor = '';
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      wake();
-    };
+    const popupCert = popupIdx !== null ? certificates[popupIdx] : null;
 
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-  };
-
-  const handlePointerMoveParallax = (e) => {
-    const el = rootRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const st = stateRef.current;
-    st.tpx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
-    st.tpy = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
-    wake();
-  };
-
-  const popupCert = popupIdx !== null ? certificates[popupIdx] : null;
-
-  const popupPortal =
-    typeof document !== 'undefined'
-      ? createPortal(
+    const popupPortal =
+      typeof document !== 'undefined'
+        ? createPortal(
           <AnimatePresence>
             {popupCert && (
               <motion.div
@@ -514,132 +532,132 @@ export default function EclipseCertGallery({ certificates = [] }) {
           </AnimatePresence>,
           document.body
         )
-      : null;
+        : null;
 
-  return (
-    <div className="eclipse-cert-section">
-      <div
-        ref={rootRef}
-        className="eclipse-orbit-stage"
-        onPointerDown={handlePointerDown}
-        onPointerEnter={() => {
-          stateRef.current.rootHover = true;
-          wake();
-        }}
-        onPointerMove={handlePointerMoveParallax}
-        onPointerLeave={() => {
-          const st = stateRef.current;
-          st.rootHover = false;
-          st.hovered = -1;
-          st.tpx = 0;
-          st.tpy = 0;
-          wake();
-        }}
-      >
-        {/* Dashed Elliptical Orbit Path */}
-        <svg className="eclipse-orbit-svg" aria-hidden="true">
-          <ellipse
-            ref={ellipseRef}
-            cx="50%"
-            cy="50%"
-            rx="43%"
-            ry="39%"
-            fill="none"
-            stroke="rgba(11, 11, 13, 0.14)"
-            strokeWidth="1.2"
-            strokeDasharray="5 7"
-          />
-        </svg>
+    return (
+      <div className="eclipse-cert-section">
+        <div
+          ref={rootRef}
+          className="eclipse-orbit-stage"
+          onPointerDown={handlePointerDown}
+          onPointerEnter={() => {
+            stateRef.current.rootHover = true;
+            wake();
+          }}
+          onPointerMove={handlePointerMoveParallax}
+          onPointerLeave={() => {
+            const st = stateRef.current;
+            st.rootHover = false;
+            st.hovered = -1;
+            st.tpx = 0;
+            st.tpy = 0;
+            wake();
+          }}
+        >
+          {/* Dashed Elliptical Orbit Path */}
+          <svg className="eclipse-orbit-svg" aria-hidden="true">
+            <ellipse
+              ref={ellipseRef}
+              cx="50%"
+              cy="50%"
+              rx="43%"
+              ry="39%"
+              fill="none"
+              stroke="rgba(11, 11, 13, 0.14)"
+              strokeWidth="1.2"
+              strokeDasharray="5 7"
+            />
+          </svg>
 
-        {/* Orbiting Certificate Cards */}
-        {certificates.map((cert, idx) => (
-          <div
-            key={cert.id}
-            ref={(node) => {
-              cardRefs.current[idx] = node;
-            }}
-            role="button"
-            tabIndex={0}
-            className="eclipse-orbit-card-wrap"
-            style={{ width: cardGeo[idx]?.w || 190, height: cardGeo[idx]?.h || 136 }}
-            onPointerEnter={() => {
-              stateRef.current.hovered = idx;
-              wake();
-            }}
-            onPointerLeave={() => {
-              if (stateRef.current.hovered === idx) stateRef.current.hovered = -1;
-              wake();
-            }}
-            onClick={() => handleCardClick(idx)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                handleCardClick(idx);
-              }
-            }}
-            aria-label={`Inspect certificate: ${cert.title}`}
-          >
-            <div className="eclipse-orbit-card">
-              {cert.isPdf ? (
-                <div className="eclipse-pdf-card">
-                  <span className="eclipse-pdf-badge">PDF</span>
-                  <strong className="eclipse-pdf-title">{cert.title}</strong>
-                </div>
-              ) : (
-                <img
-                  src={cert.src}
-                  alt={cert.title}
-                  className="eclipse-orbit-img"
-                  loading="lazy"
-                  decoding="async"
-                  draggable={false}
-                  onLoad={(e) => {
-                    const nw = e.currentTarget.naturalWidth;
-                    const nh = e.currentTarget.naturalHeight;
-                    if (nw > 0 && nh > 0) {
-                      const ratio = nw / nh;
-                      setAspectMap((prev) =>
-                        Math.abs((prev[cert.id] || 0) - ratio) > 0.02
-                          ? { ...prev, [cert.id]: ratio }
-                          : prev
-                      );
-                    }
-                  }}
-                />
-              )}
+          {/* Orbiting Certificate Cards */}
+          {certificates.map((cert, idx) => (
+            <div
+              key={cert.id}
+              ref={(node) => {
+                cardRefs.current[idx] = node;
+              }}
+              role="button"
+              tabIndex={0}
+              className="eclipse-orbit-card-wrap"
+              style={{ width: cardGeo[idx]?.w || 190, height: cardGeo[idx]?.h || 136 }}
+              onPointerEnter={() => {
+                stateRef.current.hovered = idx;
+                wake();
+              }}
+              onPointerLeave={() => {
+                if (stateRef.current.hovered === idx) stateRef.current.hovered = -1;
+                wake();
+              }}
+              onClick={() => handleCardClick(idx)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleCardClick(idx);
+                }
+              }}
+              aria-label={`Inspect certificate: ${cert.title}`}
+            >
+              <div className="eclipse-orbit-card">
+                {cert.isPdf ? (
+                  <div className="eclipse-pdf-card">
+                    <span className="eclipse-pdf-badge">PDF</span>
+                    <strong className="eclipse-pdf-title">{cert.title}</strong>
+                  </div>
+                ) : (
+                  <img
+                    src={cert.src}
+                    alt={cert.title}
+                    className="eclipse-orbit-img"
+                    loading="lazy"
+                    decoding="async"
+                    draggable={false}
+                    onLoad={(e) => {
+                      const nw = e.currentTarget.naturalWidth;
+                      const nh = e.currentTarget.naturalHeight;
+                      if (nw > 0 && nh > 0) {
+                        const ratio = nw / nh;
+                        setAspectMap((prev) =>
+                          Math.abs((prev[cert.id] || 0) - ratio) > 0.02
+                            ? { ...prev, [cert.id]: ratio }
+                            : prev
+                        );
+                      }
+                    }}
+                  />
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
 
-        {/* Center 2-Line Editorial Title + Live Counter */}
-        <div className="eclipse-center-content" data-noorbit>
-          <h3 className="eclipse-heading">
-            <span className="eclipse-heading-line">Achievements &amp; Credentials</span>
-            <span className="eclipse-heading-line">
-              in a <span className="eclipse-heading-accent">single orbit</span>
-            </span>
-          </h3>
-
-          <p className="eclipse-subtitle">
-            Drag the ring, or click a certificate to look closer.
-          </p>
-
-          {n > 0 && (
-            <div className="eclipse-counter">
-              <span>{pad2(frontIdx + 1)}</span>
-              <span className="eclipse-counter-line">
-                <span
-                  className="eclipse-counter-fill"
-                  style={{ width: `${((frontIdx + 1) / n) * 100}%` }}
-                />
+          {/* Center 2-Line Editorial Title + Live Counter */}
+          <div className="eclipse-center-content" data-noorbit>
+            <h3 className="eclipse-heading">
+              <span className="eclipse-heading-line">Achievements &amp; Credentials</span>
+              <span className="eclipse-heading-line">
+                in a <span className="eclipse-heading-accent">single orbit</span>
               </span>
-              <span className="eclipse-counter-total">{pad2(n)}</span>
-            </div>
-          )}
-        </div>
-      </div>
+            </h3>
 
-      {popupPortal}
-    </div>
-  );
-}
+            <p className="eclipse-subtitle">
+              Drag the ring, or click a certificate to look closer.
+            </p>
+
+            {n > 0 && (
+              <div className="eclipse-counter">
+                <span>{pad2(frontIdx + 1)}</span>
+                <span className="eclipse-counter-line">
+                  <span
+                    className="eclipse-counter-fill"
+                    style={{ width: `${((frontIdx + 1) / n) * 100}%` }}
+                  />
+                </span>
+                <span className="eclipse-counter-total">{pad2(n)}</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {popupPortal}
+      </div>
+    );
+  }

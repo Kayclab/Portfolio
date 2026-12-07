@@ -12,10 +12,22 @@ function certificatesAutoLoader() {
 
   const readCerts = () => {
     if (!fs.existsSync(certDir)) return [];
-    return fs
+    const files = fs
       .readdirSync(certDir, { withFileTypes: true })
       .filter((d) => d.isFile() && CERT_EXT_RE.test(d.name))
-      .map((d) => d.name)
+      .map((d) => d.name);
+
+    // Deduplicate by stem, preferring .webp over legacy raster formats
+    const byStem = new Map();
+    for (const fileName of files) {
+      const stem = fileName.replace(/\.[^.]+$/, '').toLowerCase();
+      const isWebp = /\.webp$/i.test(fileName);
+      if (!byStem.has(stem) || isWebp) {
+        byStem.set(stem, fileName);
+      }
+    }
+
+    return Array.from(byStem.values())
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
       .map((fileName, idx) => {
         const isPdf = /\.pdf$/i.test(fileName);
@@ -69,4 +81,27 @@ function certificatesAutoLoader() {
 export default defineConfig({
   plugins: [react(), certificatesAutoLoader()],
   publicDir: 'gambar',
+  build: {
+    target: 'es2020',
+    cssCodeSplit: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (id.includes('react-dom') || id.includes('/react/') || id.includes('\\react\\')) {
+            return 'vendor-react';
+          }
+          if (id.includes('gsap')) {
+            return 'vendor-gsap';
+          }
+          if (id.includes('motion') || id.includes('framer-motion')) {
+            return 'vendor-motion';
+          }
+          if (id.includes('lenis')) {
+            return 'vendor-lenis';
+          }
+        },
+      },
+    },
+  },
 });

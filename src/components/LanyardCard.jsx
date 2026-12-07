@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useSpring, useTransform } from 'motion/react';
 import gsap from 'gsap';
+import { useIsTouchDevice } from '../hooks/useIsTouchDevice.js';
 
 export default function LanyardCard() {
+  const isTouch = useIsTouchDevice();
+  const stageRef = useRef(null);
   const pendulumRef = useRef(null);
   const didDragRef = useRef(false);
   const [isFlipped, setIsFlipped] = useState(false);
@@ -85,6 +88,9 @@ export default function LanyardCard() {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReduced) return;
 
+    let idleTween = null;
+    let io = null;
+
     const ctx = gsap.context(() => {
       const tl = gsap.timeline();
 
@@ -105,7 +111,7 @@ export default function LanyardCard() {
         .to(el, { rotateZ: 2.2, rotateY: 4, rotateX: -1.5, duration: 0.48, ease: 'sine.inOut' })
         .to(el, { rotateZ: 0, rotateY: 0, rotateX: 0, duration: 0.55, ease: 'sine.out' })
         .add(() => {
-          gsap.to(el, {
+          idleTween = gsap.to(el, {
             rotateZ: 1.2,
             rotateY: 2.5,
             duration: 3.2,
@@ -116,7 +122,24 @@ export default function LanyardCard() {
         });
     }, pendulumRef);
 
-    return () => ctx.revert();
+    // Pause idle pendulum sway when Hero scrolls out of viewport
+    const stageEl = stageRef.current;
+    if (stageEl && typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver(
+        (entries) => {
+          if (!idleTween) return;
+          if (entries.some((e) => e.isIntersecting)) idleTween.resume();
+          else idleTween.pause();
+        },
+        { threshold: 0 }
+      );
+      io.observe(stageEl);
+    }
+
+    return () => {
+      io?.disconnect();
+      ctx.revert();
+    };
   }, []);
 
   const handleFlip = () => {
@@ -135,7 +158,7 @@ export default function LanyardCard() {
   };
 
   return (
-    <div className="lanyard-stage">
+    <div ref={stageRef} className="lanyard-stage">
       <div ref={pendulumRef} className="lanyard-pendulum">
         {/* Ceiling-pinned dynamic strap SVG — never detaches from the top */}
         <svg
@@ -180,9 +203,9 @@ export default function LanyardCard() {
           </motion.g>
         </svg>
 
-        {/* Draggable clasp + card assembly */}
+        {/* Draggable clasp + card assembly (drag on desktop; touch-scroll-safe tap-to-flip on mobile) */}
         <motion.div
-          drag
+          drag={!isTouch}
           dragConstraints={{ top: -12, bottom: 110, left: -120, right: 120 }}
           dragElastic={0.25}
           dragSnapToOrigin
@@ -212,10 +235,11 @@ export default function LanyardCard() {
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            cursor: 'grab',
+            cursor: isTouch ? 'pointer' : 'grab',
+            touchAction: isTouch ? 'pan-y' : 'none',
             zIndex: 6,
           }}
-          whileDrag={{ cursor: 'grabbing' }}
+          whileDrag={isTouch ? undefined : { cursor: 'grabbing' }}
         >
           {/* Strap clamp & metal D-ring + lobster clasp */}
           <svg
@@ -268,7 +292,7 @@ export default function LanyardCard() {
               }}
             >
               <div className="card-back-static" aria-hidden="true">
-                <img src="/card%20belakang.svg" alt="" draggable={false} />
+                <img src="/card%20belakang.webp" alt="" decoding="async" draggable={false} />
               </div>
 
               <motion.div
@@ -294,8 +318,10 @@ export default function LanyardCard() {
               >
                 <div className="card-face card-face--front">
                   <img
-                    src="/card%20depan.svg"
+                    src="/card%20depan.webp"
                     alt="Kartu nama depan Kaila Puteri Iskandar"
+                    fetchPriority="high"
+                    decoding="async"
                     draggable={false}
                   />
                   <motion.div
@@ -306,8 +332,10 @@ export default function LanyardCard() {
                 </div>
                 <div className="card-face card-face--back">
                   <img
-                    src="/card%20belakang.svg"
+                    src="/card%20belakang.webp"
                     alt="Kartu nama belakang Kaila Puteri Iskandar"
+                    loading="lazy"
+                    decoding="async"
                     draggable={false}
                   />
                   <motion.div

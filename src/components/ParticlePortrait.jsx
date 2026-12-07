@@ -188,6 +188,9 @@ export default function ParticlePortrait({
   const [reducedMotion, setReducedMotion] = useState(false);
   const [dims, setDims] = useState({ w: 0, h: 0 });
   const [imgTick, setImgTick] = useState(0);
+  const [nearViewport, setNearViewport] = useState(false);
+  const showPhotoRef = useRef(Boolean(active && photo));
+  showPhotoRef.current = showPhoto;
 
   const [rInk, gInk, bInk] = parseColor(ink, [244, 241, 234]);
   const darkInk = (0.2126 * rInk + 0.7152 * gInk + 0.0722 * bInk) / 255 < 0.5;
@@ -251,6 +254,26 @@ export default function ParticlePortrait({
   }, []);
 
   useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNearViewport(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '420px 0px 420px 0px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!nearViewport) return;
     imgRef.current = { img: null, ok: false };
     if (!src) {
       setImgTick((v) => v + 1);
@@ -276,7 +299,7 @@ export default function ParticlePortrait({
     return () => {
       cancelled = true;
     };
-  }, [src]);
+  }, [src, nearViewport]);
 
   const drawFrame = useCallback(() => {
     const canvas = canvasRef.current;
@@ -471,7 +494,7 @@ export default function ParticlePortrait({
       }
 
       drawFrame();
-      if (needsMore || ptr.in) {
+      if (needsMore || (ptr.in && !showPhotoRef.current)) {
         rafRef.current = requestAnimationFrame(stepLoop);
       }
     },
@@ -667,7 +690,9 @@ export default function ParticlePortrait({
       y: (e.clientY - rect.top) * scaleY,
       in: e.pointerType !== 'touch',
     };
-    wakeLoop();
+    if (!showPhotoRef.current) {
+      wakeLoop();
+    }
   };
 
   const handlePointerLeave = () => {
@@ -692,6 +717,7 @@ export default function ParticlePortrait({
           alt=""
           aria-hidden="true"
           draggable={false}
+          loading="lazy"
           decoding="async"
           className="particle-portrait-photo"
           style={{

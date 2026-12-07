@@ -1,34 +1,53 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import AUTO_CERTIFICATES from 'virtual:certificates';
 import { PROJECT_CATEGORIES, PROJECT_DECK_CARDS } from '../data/projectsData.js';
-import ParticlePortrait from './ParticlePortrait.jsx';
-import EclipseCertGallery from './EclipseCertGallery.jsx';
+import { useIsTouchDevice } from '../hooks/useIsTouchDevice.js';
+import { lockPageScroll, unlockPageScroll } from '../utils/scrollLock.js';
+
+const ParticlePortrait = lazy(() => import('./ParticlePortrait.jsx'));
+const EclipseCertGallery = lazy(() => import('./EclipseCertGallery.jsx'));
 
 function ScrollIndicatorBar({ containerRef }) {
-  const [progress, setProgress] = useState(0);
+  const fillRef = useRef(null);
   const [visible, setVisible] = useState(false);
+  const visibleRef = useRef(false);
   const idleTimerRef = useRef(null);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
-    const handleScroll = () => {
+    let rafId = 0;
+
+    const flush = () => {
+      rafId = 0;
       const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
       const next = Math.min(1, Math.max(0, el.scrollTop / maxScroll));
-      setProgress(next);
-      setVisible(true);
-
+      if (fillRef.current) {
+        fillRef.current.style.transform = `scaleY(${next})`;
+      }
+      if (!visibleRef.current) {
+        visibleRef.current = true;
+        setVisible(true);
+      }
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
       idleTimerRef.current = window.setTimeout(() => {
+        visibleRef.current = false;
         setVisible(false);
       }, 1000);
     };
 
+    const handleScroll = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(flush);
+      }
+    };
+
     el.addEventListener('scroll', handleScroll, { passive: true });
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       el.removeEventListener('scroll', handleScroll);
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
     };
@@ -41,8 +60,9 @@ function ScrollIndicatorBar({ containerRef }) {
     >
       <div className="framer-scroll-indicator-track">
         <div
+          ref={fillRef}
           className="framer-scroll-indicator-fill"
-          style={{ transform: `scaleY(${progress})` }}
+          style={{ transform: 'scaleY(0)' }}
         />
       </div>
     </div>
@@ -56,6 +76,8 @@ function CategoryIcon({ category }) {
         src={category.iconImage}
         alt=""
         className="project-mac-icon-img"
+        loading="lazy"
+        decoding="async"
         draggable={false}
       />
     );
@@ -110,6 +132,8 @@ function ProjectItemCard({ item, onOpen }) {
             src={item.previewImage}
             alt={item.title}
             className="mac-card-preview-img"
+            loading="lazy"
+            decoding="async"
             draggable={false}
             onError={() => setPreviewErr(true)}
           />
@@ -136,6 +160,8 @@ function ProjectItemCard({ item, onOpen }) {
               src={item.logoImage}
               alt={`${item.title} logo`}
               className="mac-card-logo-img"
+              loading="lazy"
+              decoding="async"
               draggable={false}
               onError={() => setLogoErr(true)}
             />
@@ -178,14 +204,13 @@ function ProjectDetailPopup({ item, categoryId, onClose }) {
 
   useEffect(() => {
     if (!item) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    lockPageScroll();
     const onKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      unlockPageScroll();
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [item, onClose]);
@@ -233,6 +258,8 @@ function ProjectDetailPopup({ item, categoryId, onClose }) {
                   src={item.mockupImage}
                   alt={`${item.title} mockup`}
                   className="project-detail-mockup-img"
+                  loading="lazy"
+                  decoding="async"
                   onError={() => setMockupErr(true)}
                 />
               ) : (
@@ -253,6 +280,8 @@ function ProjectDetailPopup({ item, categoryId, onClose }) {
                     <img
                       src={item.logoImage}
                       alt=""
+                      loading="lazy"
+                      decoding="async"
                       onError={() => setLogoErr(true)}
                     />
                   ) : (
@@ -365,9 +394,8 @@ function CategoryWorkspace({
       </div>
 
       <div
-        className={`project-workspace-toolbar ${
-          !hasFilters || isFullPage ? 'is-centered' : ''
-        }`}
+        className={`project-workspace-toolbar ${!hasFilters || isFullPage ? 'is-centered' : ''
+          }`}
       >
         <div className="mac-count-pills">
           {category.id === 'webapp' ? (
@@ -420,6 +448,7 @@ function CategoryWorkspace({
 }
 
 export default function ProjectSection() {
+  const isTouch = useIsTouchDevice();
   const [selectedCategoryId, setSelectedCategoryId] = useState(null);
   const [activeFilter, setActiveFilter] = useState('All');
   const [hoveredCardId, setHoveredCardId] = useState(null);
@@ -461,8 +490,7 @@ export default function ProjectSection() {
 
   useEffect(() => {
     if (!seeMoreOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    lockPageScroll();
     const onKeyDown = (e) => {
       if (e.key === 'Escape' && !detailItem) {
         setSeeMoreOpen(false);
@@ -470,7 +498,7 @@ export default function ProjectSection() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      unlockPageScroll();
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [seeMoreOpen, detailItem]);
@@ -503,23 +531,27 @@ export default function ProjectSection() {
           <div className="project-deck-row">
             <div
               ref={dropzoneRef}
-              className={`project-dropzone ${isDropActive ? 'is-drag-over' : ''} ${
-                selectedDeckCard ? 'has-selection' : ''
-              }`}
+              className={`project-dropzone ${isDropActive ? 'is-drag-over' : ''} ${selectedDeckCard ? 'has-selection' : ''
+                }`}
             >
               {selectedDeckCard ? (
                 <motion.div
                   key={`active-${selectedDeckCard.id}`}
                   layoutId={`deck-card-${selectedDeckCard.id}`}
-                  drag
+                  drag={!isTouch}
                   dragSnapToOrigin
                   dragElastic={0.22}
                   dragMomentum={false}
-                  whileDrag={{ scale: 1.03, zIndex: 60, cursor: 'grabbing' }}
+                  whileDrag={isTouch ? undefined : { scale: 1.03, zIndex: 60, cursor: 'grabbing' }}
+                  whileTap={isTouch ? { scale: 0.98 } : undefined}
                   transition={{ type: 'spring', stiffness: 320, damping: 28, mass: 0.85 }}
                   role="button"
                   tabIndex={0}
                   className="particle-card is-in-dropzone"
+                  style={{
+                    touchAction: isTouch ? 'pan-y' : 'none',
+                    cursor: isTouch ? 'pointer' : 'grab',
+                  }}
                   onDragStart={() => {
                     draggedRecentlyRef.current = true;
                   }}
@@ -557,6 +589,8 @@ export default function ProjectSection() {
                       src={selectedDeckCard.image}
                       alt={selectedDeckCard.pillLabel}
                       className="particle-portrait-photo"
+                      loading="lazy"
+                      decoding="async"
                       draggable={false}
                       style={{ opacity: 1 }}
                     />
@@ -612,15 +646,20 @@ export default function ProjectSection() {
                     ) : (
                       <motion.div
                         layoutId={`deck-card-${card.id}`}
-                        drag
+                        drag={!isTouch}
                         dragSnapToOrigin
                         dragElastic={0.18}
                         dragMomentum={false}
-                        whileDrag={{ scale: 1.05, zIndex: 60, cursor: 'grabbing' }}
+                        whileDrag={isTouch ? undefined : { scale: 1.05, zIndex: 60, cursor: 'grabbing' }}
+                        whileTap={isTouch ? { scale: 0.97 } : undefined}
                         transition={{ type: 'spring', stiffness: 320, damping: 28, mass: 0.85 }}
                         role="button"
                         tabIndex={0}
                         className="particle-card-draggable"
+                        style={{
+                          touchAction: isTouch ? 'pan-y' : 'none',
+                          cursor: isTouch ? 'pointer' : 'grab',
+                        }}
                         onDragStart={() => {
                           draggedRecentlyRef.current = true;
                         }}
@@ -655,17 +694,19 @@ export default function ProjectSection() {
 
                         <div className="particle-card">
                           <div className="particle-card-inner">
-                            <ParticlePortrait
-                              src={card.image}
-                              alt={card.pillLabel}
-                              active={isHovered}
-                              colorPixels
-                              spacing={6}
-                              dotSize={94}
-                              shape="square"
-                              intro={false}
-                              photo
-                            />
+                            <Suspense fallback={null}>
+                              <ParticlePortrait
+                                src={card.image}
+                                alt={card.pillLabel}
+                                active={isHovered}
+                                colorPixels
+                                spacing={6}
+                                dotSize={94}
+                                shape="square"
+                                intro={false}
+                                photo
+                              />
+                            </Suspense>
 
                             <div className="particle-card-overlay">
                               <span className="particle-card-number">
@@ -707,9 +748,11 @@ export default function ProjectSection() {
             ) : (
               <div className="project-mac-empty">
                 <img
-                  src="/kucing%20mac.png"
+                  src="/kucing%20mac.webp"
                   alt="Cat helper sticker"
                   className="project-mac-empty-cat"
+                  loading="lazy"
+                  decoding="async"
                   draggable={false}
                 />
                 <div className="project-mac-empty-copy">
@@ -725,7 +768,9 @@ export default function ProjectSection() {
         </div>
 
         {/* Eclipse Orbit Certificate Gallery below MacBook Tab (auto-loaded from gambar/projects/certificates/) */}
-        <EclipseCertGallery certificates={AUTO_CERTIFICATES} />
+        <Suspense fallback={<div className="eclipse-cert-section" aria-hidden="true" />}>
+          <EclipseCertGallery certificates={AUTO_CERTIFICATES} />
+        </Suspense>
       </div>
 
       {/* Full-Page "See more" View (rendered via Portal above everything) */}
@@ -793,7 +838,7 @@ export default function ProjectSection() {
                     onFilterChange={setActiveFilter}
                     limit={null}
                     onOpenItem={(item) => setDetailItem(item)}
-                    onSeeMore={() => {}}
+                    onSeeMore={() => { }}
                     isFullPage
                   />
                 </div>

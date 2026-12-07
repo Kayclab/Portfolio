@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef } from 'react';
 import Lenis from 'lenis';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -9,34 +9,41 @@ import LanyardCard from './components/LanyardCard.jsx';
 import AboutSection from './components/AboutSection.jsx';
 import SkillsSection from './components/SkillsSection.jsx';
 import ProjectSection from './components/ProjectSection.jsx';
-import ContactSection from './components/ContactSection.jsx';
-import GallerySection from './components/GallerySection.jsx';
+
+const ContactSection = lazy(() => import('./components/ContactSection.jsx'));
+const GallerySection = lazy(() => import('./components/GallerySection.jsx'));
 
 gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
 
 export default function App() {
   const lenisRef = useRef(null);
-  const [showNavbar, setShowNavbar] = useState(false);
 
   useEffect(() => {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isTouchPrimary =
+      window.matchMedia('(pointer: coarse)').matches &&
+      !window.matchMedia('(hover: hover)').matches;
 
-    const navTrigger = ScrollTrigger.create({
-      trigger: '#about',
-      start: 'top 65%',
-      onEnter: () => setShowNavbar(true),
-      onLeaveBack: () => setShowNavbar(false),
-    });
-
-    if (prefersReduced) {
-      return () => navTrigger.kill();
+    // On touch devices (smartphones & tablets), use native hardware-accelerated momentum scroll
+    // to prevent Lenis vs native touch-scroll & ScrollTrigger conflicts.
+    if (prefersReduced || isTouchPrimary) {
+      const onOrientation = () => {
+        window.setTimeout(() => ScrollTrigger.refresh(), 180);
+      };
+      window.addEventListener('orientationchange', onOrientation, { passive: true });
+      return () => {
+        window.removeEventListener('orientationchange', onOrientation);
+      };
     }
 
     const lenis = new Lenis({
       duration: 1.15,
       smoothWheel: true,
+      syncTouch: false,
     });
     lenisRef.current = lenis;
+    window.__lenis = lenis;
 
     lenis.on('scroll', ScrollTrigger.update);
 
@@ -48,14 +55,14 @@ export default function App() {
     gsap.ticker.lagSmoothing(0);
 
     return () => {
-      navTrigger.kill();
       gsap.ticker.remove(onTick);
       lenis.destroy();
       lenisRef.current = null;
+      if (window.__lenis === lenis) delete window.__lenis;
     };
   }, []);
 
-  const handleNavigate = (href) => {
+  const handleNavigate = useCallback((href) => {
     const target = document.querySelector(href);
     if (!target) return;
 
@@ -64,7 +71,7 @@ export default function App() {
     } else {
       target.scrollIntoView({ behavior: 'smooth' });
     }
-  };
+  }, []);
 
   return (
     <>
@@ -72,7 +79,7 @@ export default function App() {
       <PixelTrail gridSize={25} trailSize={0.08} interpolate={1.9} shine={1} />
 
       {/* Centered shining black pill Navbar — appears starting at About section */}
-      <Navbar visible={showNavbar} onNavigate={handleNavigate} />
+      <Navbar onNavigate={handleNavigate} />
 
       {/* Hero Section */}
       <section className="hero-section">
@@ -96,10 +103,14 @@ export default function App() {
       <ProjectSection />
 
       {/* Contact Section */}
-      <ContactSection />
+      <Suspense fallback={<section id="contact" className="contact-section" aria-hidden="true" />}>
+        <ContactSection />
+      </Suspense>
 
       {/* Gallery Section */}
-      <GallerySection />
+      <Suspense fallback={<section id="galery" className="gallery-section" aria-hidden="true" />}>
+        <GallerySection />
+      </Suspense>
     </>
   );
 }

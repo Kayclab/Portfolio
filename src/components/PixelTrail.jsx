@@ -18,14 +18,17 @@ export default function PixelTrail({
     if (!canvas) return;
 
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return;
+    const isTouchOnly =
+      window.matchMedia('(pointer: coarse)').matches &&
+      !window.matchMedia('(hover: hover)').matches;
+    if (prefersReduced || isTouchOnly) return;
 
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     let cellSize = width / gridSize;
     let cols = Math.ceil(width / cellSize);
@@ -40,10 +43,18 @@ export default function PixelTrail({
       active: false,
     };
 
+    let rafId = 0;
+
+    const wake = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(render);
+      }
+    };
+
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -87,6 +98,7 @@ export default function PixelTrail({
     };
 
     const onPointerMove = (e) => {
+      if (e.pointerType === 'touch') return;
       const x = e.clientX;
       const y = e.clientY;
 
@@ -97,6 +109,7 @@ export default function PixelTrail({
         pointer.prevX = x;
         pointer.prevY = y;
         stamp(x, y);
+        wake();
         return;
       }
 
@@ -115,19 +128,20 @@ export default function PixelTrail({
         const t = i / steps;
         stamp(pointer.prevX + dx * t, pointer.prevY + dy * t);
       }
+      wake();
     };
 
     const onPointerLeave = () => {
       pointer.active = false;
+      wake();
     };
 
     window.addEventListener('resize', resize, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerleave', onPointerLeave, { passive: true });
 
-    let rafId = 0;
-
     const render = () => {
+      rafId = 0;
       ctx.clearRect(0, 0, width, height);
 
       // Soft ambient glass glow strictly around the active cursor
@@ -155,6 +169,7 @@ export default function PixelTrail({
 
       const gap = 2.5;
       const radius = 6;
+      let hasActiveCells = false;
 
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -165,6 +180,7 @@ export default function PixelTrail({
             continue;
           }
 
+          hasActiveCells = true;
           const x = c * cellSize + gap * 0.5;
           const y = r * cellSize + gap * 0.5;
           const s = cellSize - gap;
@@ -197,13 +213,14 @@ export default function PixelTrail({
         }
       }
 
-      rafId = requestAnimationFrame(render);
+      // Stop loop completely when all trail cells have decayed to 0
+      if (hasActiveCells) {
+        rafId = requestAnimationFrame(render);
+      }
     };
 
-    rafId = requestAnimationFrame(render);
-
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerleave', onPointerLeave);

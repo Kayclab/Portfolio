@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react';
 import ClickyKeeb from './ClickyKeeb.jsx';
+import { useIsTouchDevice } from '../hooks/useIsTouchDevice.js';
 
 // Mudah diedit: ubah nomor telepon, email, LinkedIn, dan Instagram kamu di sini
 const CONTACT_ITEMS = [
@@ -9,7 +10,7 @@ const CONTACT_ITEMS = [
     label: 'Phone',
     value: '0831255462454',
     href: 'https://wa.me/62831255462454',
-    icon: '/contact/letter/hp.svg',
+    icon: '/contact/letter/hp.webp',
     external: true,
   },
   {
@@ -17,7 +18,7 @@ const CONTACT_ITEMS = [
     label: 'Email',
     value: 'kailaputeriiska@gmail.com',
     href: 'https://mail.google.com/mail/?view=cm&fs=1&to=kailaputeriiska@gmail.com',
-    icon: '/contact/letter/email.svg',
+    icon: '/contact/letter/email.webp',
     external: true,
   },
   {
@@ -25,7 +26,7 @@ const CONTACT_ITEMS = [
     label: 'LinkedIn',
     value: 'kaila puteri',
     href: 'https://www.linkedin.com/in/kailaputeri',
-    icon: '/contact/letter/linkedin.svg',
+    icon: '/contact/letter/linkedin.webp',
     external: true,
   },
   {
@@ -33,7 +34,7 @@ const CONTACT_ITEMS = [
     label: 'Instagram',
     value: '@kailaa.putri',
     href: 'https://www.instagram.com/kailaa.putri/',
-    icon: '/contact/letter/instagram.svg',
+    icon: '/contact/letter/instagram.webp',
     external: true,
   },
 ];
@@ -402,6 +403,7 @@ function buildFlapClipPath(g) {
 }
 
 export default function ContactSection() {
+  const isTouch = useIsTouchDevice();
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9]/g, '');
   const animsRef = useRef([]);
@@ -416,6 +418,9 @@ export default function ContactSection() {
     setIsOpen(true);
   };
   const [envWidth, setEnvWidth] = useState(490);
+  const [vwState, setVwState] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1200
+  );
   const [reducedMotion, setReducedMotion] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
   const copyTimerRef = useRef(null);
@@ -451,14 +456,25 @@ export default function ContactSection() {
   useEffect(() => {
     const updateWidth = () => {
       const vw = window.innerWidth;
-      if (vw < 480) setEnvWidth(Math.min(320, vw - 36));
-      else if (vw < 768) setEnvWidth(420);
+      setVwState(vw);
+      if (vw < 420) setEnvWidth(Math.max(296, vw - 28));
+      else if (vw < 540) setEnvWidth(Math.min(350, vw - 36));
+      else if (vw < 860) setEnvWidth(Math.min(430, vw - 56));
+      else if (vw < 1100) setEnvWidth(450);
       else setEnvWidth(500);
     };
     updateWidth();
-    window.addEventListener('resize', updateWidth);
+    window.addEventListener('resize', updateWidth, { passive: true });
     return () => window.removeEventListener('resize', updateWidth);
   }, []);
+
+  // Keep burst stickers & sparkles visible and proportionally inside viewport on tablets & phones
+  const burstScale = useMemo(() => {
+    if (vwState >= 1024) return { x: 1, y: 1, size: 1 };
+    if (vwState >= 768) return { x: 0.72, y: 0.88, size: 0.82 };
+    if (vwState >= 520) return { x: 0.56, y: 0.8, size: 0.68 };
+    return { x: 0.38, y: 0.72, size: 0.54 };
+  }, [vwState]);
 
   const g = useMemo(() => getEnvelopeGeometry(envWidth), [envWidth]);
   const flapClipPath = useMemo(() => buildFlapClipPath(g), [g]);
@@ -500,7 +516,7 @@ export default function ContactSection() {
       return ctrl;
     };
 
-    const presentScale = envWidth < 520 ? 1.06 : 1.18;
+    const presentScale = envWidth < 400 ? 1.03 : envWidth < 500 ? 1.07 : 1.18;
 
     if (reducedMotion) {
       if (isOpen) {
@@ -595,11 +611,16 @@ export default function ContactSection() {
       {/* Interactive Framer-style Sticky Note on the right outside the envelope */}
       <motion.div
         className="contact-sticky-note-wrap"
-        drag
+        drag={!isTouch}
         dragSnapToOrigin
         dragElastic={0.28}
-        whileHover={{ rotate: 1, scale: 1.05, y: -4 }}
-        whileDrag={{ scale: 1.08, rotate: -3, cursor: 'grabbing' }}
+        whileHover={isTouch ? undefined : { rotate: 1, scale: 1.05, y: -4 }}
+        whileTap={isTouch ? { scale: 1.05, rotate: -3 } : undefined}
+        whileDrag={isTouch ? undefined : { scale: 1.08, rotate: -3, cursor: 'grabbing' }}
+        style={{
+          touchAction: isTouch ? 'pan-y' : 'none',
+          cursor: isTouch ? 'pointer' : 'grab',
+        }}
         transition={{ type: 'spring', stiffness: 320, damping: 22 }}
       >
         <div className="contact-sticky-note">
@@ -624,38 +645,42 @@ export default function ContactSection() {
           <AnimatePresence>
             {isOpen && (
               <div className="contact-burst-layer" aria-hidden="true">
-                {BURST_STICKERS.map((st) => (
-                  <motion.div
-                    key={st.id}
-                    className="contact-burst-sticker-wrap"
-                    style={{ width: st.size, height: st.size }}
-                    initial={{ x: 0, y: 24, scale: 0.15, opacity: 0, rotate: 0 }}
-                    animate={{
-                      x: st.tx,
-                      y: st.ty,
-                      scale: 1,
-                      opacity: 1,
-                      rotate: st.rot,
-                    }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 170,
-                      damping: 16,
-                      delay: st.delay,
-                    }}
-                  >
+                {BURST_STICKERS.map((st) => {
+                  const sz = Math.round(st.size * burstScale.size);
+                  return (
+                    <motion.div
+                      key={st.id}
+                      className="contact-burst-sticker-wrap"
+                      style={{ width: sz, height: sz }}
+                      initial={{ x: 0, y: 24, scale: 0.15, opacity: 0, rotate: 0 }}
+                      animate={{
+                        x: Math.round(st.tx * burstScale.x),
+                        y: Math.round(st.ty * burstScale.y),
+                        scale: 1,
+                        opacity: 1,
+                        rotate: st.rot,
+                      }}
+                      transition={{
+                        type: 'spring',
+                        stiffness: 170,
+                        damping: 16,
+                        delay: st.delay,
+                      }}
+                    >
                     <motion.img
                       src={st.src}
                       alt=""
                       className="contact-burst-sticker-img"
+                      loading="lazy"
+                      decoding="async"
                       draggable={false}
                       animate={
                         reducedMotion
                           ? undefined
                           : {
-                              y: [0, -8, 0, 6, 0],
-                              rotate: [0, 4, 0, -4, 0],
-                            }
+                            y: [0, -8, 0, 6, 0],
+                            rotate: [0, 4, 0, -4, 0],
+                          }
                       }
                       transition={{
                         duration: st.floatDur,
@@ -664,34 +689,38 @@ export default function ContactSection() {
                       }}
                     />
                   </motion.div>
-                ))}
+                  );
+                })}
 
-                {BLACK_SPARKLES.map((sp) => (
-                  <motion.span
-                    key={sp.id}
-                    className="contact-black-sparkle"
-                    style={{ width: sp.size, height: sp.size }}
-                    initial={{ x: 0, y: 12, scale: 0, opacity: 0, rotate: 0 }}
-                    animate={{
-                      x: sp.tx,
-                      y: sp.ty,
-                      scale: [0, 1.35, 0.9, 1.15, 0.85],
-                      opacity: [0, 1, 0.75, 1, 0.8],
-                      rotate: [0, 45, 90, 135, 180],
-                    }}
-                    transition={{
-                      x: { type: 'spring', stiffness: 160, damping: 16, delay: sp.delay },
-                      y: { type: 'spring', stiffness: 160, damping: 16, delay: sp.delay },
-                      scale: { duration: 2.4, delay: sp.delay, repeat: Infinity, ease: 'easeInOut' },
-                      opacity: { duration: 2.4, delay: sp.delay, repeat: Infinity, ease: 'easeInOut' },
-                      rotate: { duration: 5.5, delay: sp.delay, repeat: Infinity, ease: 'linear' },
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" width="100%" height="100%" fill="#0b0b0d">
-                      <path d="M12 0L14.8 9.2L24 12L14.8 14.8L12 24L9.2 14.8L0 12L9.2 9.2Z" />
-                    </svg>
-                  </motion.span>
-                ))}
+                {BLACK_SPARKLES.map((sp) => {
+                  const spSize = Math.max(11, Math.round(sp.size * burstScale.size));
+                  return (
+                    <motion.span
+                      key={sp.id}
+                      className="contact-black-sparkle"
+                      style={{ width: spSize, height: spSize }}
+                      initial={{ x: 0, y: 12, scale: 0, opacity: 0, rotate: 0 }}
+                      animate={{
+                        x: Math.round(sp.tx * burstScale.x),
+                        y: Math.round(sp.ty * burstScale.y),
+                        scale: [0, 1.35, 0.9, 1.15, 0.85],
+                        opacity: [0, 1, 0.75, 1, 0.8],
+                        rotate: [0, 45, 90, 135, 180],
+                      }}
+                      transition={{
+                        x: { type: 'spring', stiffness: 160, damping: 16, delay: sp.delay },
+                        y: { type: 'spring', stiffness: 160, damping: 16, delay: sp.delay },
+                        scale: { duration: 2.4, delay: sp.delay, repeat: Infinity, ease: 'easeInOut' },
+                        opacity: { duration: 2.4, delay: sp.delay, repeat: Infinity, ease: 'easeInOut' },
+                        rotate: { duration: 5.5, delay: sp.delay, repeat: Infinity, ease: 'linear' },
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" width="100%" height="100%" fill="#0b0b0d">
+                        <path d="M12 0L14.8 9.2L24 12L14.8 14.8L12 24L9.2 14.8L0 12L9.2 9.2Z" />
+                      </svg>
+                    </motion.span>
+                  );
+                })}
               </div>
             )}
           </AnimatePresence>
@@ -702,19 +731,19 @@ export default function ContactSection() {
             animate={
               !isOpen && !reducedMotion
                 ? {
-                    rotate: [0, -2.2, 2.2, -1.5, 1.5, 0],
-                    y: [0, -3, 0, -2, 0],
-                  }
+                  rotate: [0, -2.2, 2.2, -1.5, 1.5, 0],
+                  y: [0, -3, 0, -2, 0],
+                }
                 : { rotate: 0, y: 0 }
             }
             transition={
               !isOpen && !reducedMotion
                 ? {
-                    duration: 2.8,
-                    repeat: Infinity,
-                    repeatDelay: 1.4,
-                    ease: 'easeInOut',
-                  }
+                  duration: 2.8,
+                  repeat: Infinity,
+                  repeatDelay: 1.4,
+                  ease: 'easeInOut',
+                }
                 : { duration: 0.4, ease: 'easeOut' }
             }
             onClick={handleOpenEnvelope}
@@ -796,9 +825,11 @@ export default function ContactSection() {
 
                 <div className="contact-card-left-sticker">
                   <img
-                    src="/contact/letter/kaila%20contact.svg"
+                    src="/contact/letter/kaila%20contact.webp"
                     alt="Kaila Puteri Iskandar"
                     className="contact-card-portrait"
+                    loading="lazy"
+                    decoding="async"
                     draggable={false}
                   />
                 </div>
@@ -820,6 +851,8 @@ export default function ContactSection() {
                                 src={item.icon}
                                 alt=""
                                 className="contact-card-icon"
+                                loading="lazy"
+                                decoding="async"
                                 draggable={false}
                               />
                             </span>
