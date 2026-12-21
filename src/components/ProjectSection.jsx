@@ -9,7 +9,7 @@ import { lockPageScroll, unlockPageScroll } from '../utils/scrollLock.js';
 const ParticlePortrait = lazy(() => import('./ParticlePortrait.jsx'));
 const EclipseCertGallery = lazy(() => import('./EclipseCertGallery.jsx'));
 
-function ScrollIndicatorBar({ containerRef }) {
+function ScrollIndicatorBar({ containerRef, className = '' }) {
   const fillRef = useRef(null);
   const [visible, setVisible] = useState(false);
   const visibleRef = useRef(false);
@@ -55,7 +55,7 @@ function ScrollIndicatorBar({ containerRef }) {
 
   return (
     <div
-      className={`framer-scroll-indicator ${visible ? 'is-visible' : ''}`}
+      className={`framer-scroll-indicator ${className} ${visible ? 'is-visible' : ''}`}
       aria-hidden="true"
     >
       <div className="framer-scroll-indicator-track">
@@ -154,7 +154,10 @@ function ProjectItemCard({ item, onOpen }) {
       </div>
 
       <div className="mac-card-body">
-        <div className="mac-card-logo-box">
+        <div
+          className={`mac-card-logo-box ${item.logoBg ? 'has-solid-bg' : ''}`}
+          style={item.logoBg ? { backgroundColor: item.logoBg } : undefined}
+        >
           {showLogo ? (
             <img
               src={item.logoImage}
@@ -175,7 +178,7 @@ function ProjectItemCard({ item, onOpen }) {
 
         <div className="mac-card-footer">
           <span className="mac-card-link-preview">
-            {item.link ? item.link.replace(/^https?:\/\//, '') : 'Project Preview'}
+            {item.linkLabel || 'Project Details'}
           </span>
           <button
             type="button"
@@ -194,12 +197,14 @@ function ProjectItemCard({ item, onOpen }) {
 }
 
 function ProjectDetailPopup({ item, categoryId, onClose }) {
+  const modalScrollRef = useRef(null);
   const [mockupErr, setMockupErr] = useState(false);
   const [logoErr, setLogoErr] = useState(false);
 
   useEffect(() => {
     setMockupErr(false);
     setLogoErr(false);
+    if (modalScrollRef.current) modalScrollRef.current.scrollTop = 0;
   }, [item?.id]);
 
   useEffect(() => {
@@ -237,6 +242,7 @@ function ProjectDetailPopup({ item, categoryId, onClose }) {
         >
           <motion.div
             className="project-detail-modal"
+            data-lenis-prevent
             initial={{ opacity: 0, scale: 0.92, y: 18 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
@@ -252,104 +258,143 @@ function ProjectDetailPopup({ item, categoryId, onClose }) {
               ✕
             </button>
 
-            <div className="project-detail-mockup-wrap">
-              {showMockup ? (
-                <img
-                  src={item.mockupImage}
-                  alt={`${item.title} mockup`}
-                  className="project-detail-mockup-img"
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => setMockupErr(true)}
-                />
-              ) : (
-                <div className="project-detail-mockup-placeholder">
-                  <strong>{item.title} Mockup</strong>
-                  <span>
-                    Tambahkan mockup di{' '}
-                    <code>/projects/{categoryId}/mockups/</code>
-                  </span>
-                </div>
-              )}
-            </div>
+            <ScrollIndicatorBar containerRef={modalScrollRef} className="is-in-modal" />
 
-            <div className="project-detail-content">
-              <div className="project-detail-head">
-                <div className="project-detail-logo">
-                  {showLogo ? (
-                    <img
-                      src={item.logoImage}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      onError={() => setLogoErr(true)}
-                    />
-                  ) : (
-                    <span>logo</span>
-                  )}
-                </div>
-                <div>
-                  <div className="project-detail-badges">
-                    {(item.badges || []).map((b) => (
-                      <span key={b} className="project-detail-badge">
-                        {b}
-                      </span>
-                    ))}
+            <div ref={modalScrollRef} className="project-detail-scroll" data-lenis-prevent>
+              <div className="project-detail-mockup-wrap">
+                {showMockup ? (
+                  <img
+                    src={item.mockupImage}
+                    alt={`${item.title} mockup`}
+                    className="project-detail-mockup-img"
+                    loading="lazy"
+                    decoding="async"
+                    onError={() => setMockupErr(true)}
+                  />
+                ) : (
+                  <div className="project-detail-mockup-placeholder">
+                    <strong>{item.title} Mockup</strong>
+                    <span>
+                      Tambahkan mockup di{' '}
+                      <code>/projects/{categoryId}/mockups/</code>
+                    </span>
                   </div>
-                  <h3 id="project-detail-title" className="project-detail-title">
-                    {item.title}
-                  </h3>
-                </div>
+                )}
               </div>
 
-              <p className="project-detail-explain">{item.shortExplain}</p>
-
-              {Array.isArray(item.features) && item.features.length > 0 && (
-                <div className="project-detail-meta">
-                  <strong className="project-detail-meta-label">Key Features</strong>
-                  <ul className="project-detail-features">
-                    {item.features.map((feat) => (
-                      <li key={feat}>{feat}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {Array.isArray(item.techStack) && item.techStack.length > 0 && (
-                <div className="project-detail-meta">
-                  <strong className="project-detail-meta-label">Tech Stack</strong>
-                  <div className="project-detail-tech">
-                    {item.techStack.map((tech) => (
-                      <span key={tech} className="project-detail-tech-tag">
-                        {tech}
-                      </span>
-                    ))}
+              <div className="project-detail-content">
+                <div className="project-detail-head">
+                  <div
+                    className={`project-detail-logo ${item.logoBg ? 'has-solid-bg' : ''}`}
+                    style={item.logoBg ? { backgroundColor: item.logoBg } : undefined}
+                  >
+                    {showLogo ? (
+                      <img
+                        src={item.logoImage}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        onError={() => setLogoErr(true)}
+                      />
+                    ) : (
+                      <span>logo</span>
+                    )}
+                  </div>
+                  <div>
+                    <div className="project-detail-badges">
+                      {(item.badges || []).map((b) => (
+                        <span key={b} className="project-detail-badge">
+                          {b}
+                        </span>
+                      ))}
+                    </div>
+                    <h3 id="project-detail-title" className="project-detail-title">
+                      {item.title}
+                    </h3>
                   </div>
                 </div>
-              )}
 
-              <div className="project-detail-actions">
-                {item.link ? (
-                  <a
-                    href={item.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="project-detail-link-btn"
-                  >
-                    {item.linkLabel || 'Visit Project'} ↗
-                  </a>
-                ) : (
-                  <span className="project-detail-nolink">
-                    Tambahkan link di <code>src/data/projectsData.js</code>
-                  </span>
+                <div className="project-detail-section">
+                  <strong className="project-detail-meta-label">Project Description</strong>
+                  <p className="project-detail-explain">
+                    {item.description || item.shortExplain}
+                  </p>
+                </div>
+
+                {item.achievement && (
+                  <div className="project-detail-callout">
+                    <strong className="project-detail-meta-label">Achievement</strong>
+                    <p className="project-detail-callout-text">{item.achievement}</p>
+                  </div>
                 )}
-                <button
-                  type="button"
-                  className="project-detail-close-btn"
-                  onClick={onClose}
-                >
-                  Close
-                </button>
+
+                {Array.isArray(item.features) && item.features.length > 0 && (
+                  <div className="project-detail-meta">
+                    <strong className="project-detail-meta-label">Core Features</strong>
+                    <ul className="project-detail-features">
+                      {item.features.map((feat) => (
+                        <li key={feat} className="project-detail-feature-item">
+                          <span className="project-detail-sparkle-bullet" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                              <path d="M12 0L14.8 9.2L24 12L14.8 14.8L12 24L9.2 14.8L0 12L9.2 9.2Z" />
+                            </svg>
+                          </span>
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {(item.role || item.roleDetails) && (
+                  <div className="project-detail-meta">
+                    <strong className="project-detail-meta-label">My Role</strong>
+                    {item.role && <p className="project-detail-role-title">{item.role}</p>}
+                    {item.roleDetails && (
+                      <p className="project-detail-role-desc">{item.roleDetails}</p>
+                    )}
+                  </div>
+                )}
+
+                {item.modelMetrics && (
+                  <div className="project-detail-metrics">
+                    <strong className="project-detail-meta-label">Model Evaluation Results</strong>
+                    <p className="project-detail-metrics-text">{item.modelMetrics}</p>
+                  </div>
+                )}
+
+                {Array.isArray(item.techStack) && item.techStack.length > 0 && (
+                  <div className="project-detail-meta">
+                    <strong className="project-detail-meta-label">Tech Stack</strong>
+                    <div className="project-detail-tech">
+                      {item.techStack.map((tech) => (
+                        <span key={tech} className="project-detail-tech-tag">
+                          {tech}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="project-detail-actions">
+                  {item.link && (
+                    <a
+                      href={item.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="project-detail-link-btn"
+                    >
+                      {item.linkLabel || 'Live Demo'}
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    className="project-detail-close-btn"
+                    onClick={onClose}
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             </div>
           </motion.div>
@@ -374,16 +419,28 @@ function CategoryWorkspace({
   const filteredItems = useMemo(() => {
     if (!category) return [];
     if (!hasFilters || activeFilter === 'All') return category.items;
-    return category.items.filter((it) => it.categoryType === activeFilter);
+    return category.items.filter((it) =>
+      Array.isArray(it.categoryTypes)
+        ? it.categoryTypes.includes(activeFilter)
+        : it.categoryType === activeFilter
+    );
   }, [category, activeFilter, hasFilters]);
 
   const visibleItems = limit ? filteredItems.slice(0, limit) : filteredItems;
 
   const realItems = category?.items.filter((i) => !i.isComingSoon) || [];
   const websiteCount =
-    realItems.filter((i) => i.categoryType === 'Websites').length || 0;
+    realItems.filter((i) =>
+      Array.isArray(i.categoryTypes)
+        ? i.categoryTypes.includes('Websites')
+        : i.categoryType === 'Websites'
+    ).length || 0;
   const appCount =
-    realItems.filter((i) => i.categoryType === 'Apps').length || 0;
+    realItems.filter((i) =>
+      Array.isArray(i.categoryTypes)
+        ? i.categoryTypes.includes('Apps')
+        : i.categoryType === 'Apps'
+    ).length || 0;
 
   return (
     <div className={`project-workspace ${isFullPage ? 'is-fullpage' : ''}`}>
@@ -727,12 +784,42 @@ export default function ProjectSection() {
           </div>
         </LayoutGroup>
 
-        {/* MacBook Browser Tab Window */}
+        {/* macOS Safari-style Browser Window */}
         <div className="project-mac-window">
           <div className="project-mac-titlebar">
-            <span className="mac-dot mac-dot--red" />
-            <span className="mac-dot mac-dot--yellow" />
-            <span className="mac-dot mac-dot--green" />
+            <div className="mac-titlebar-left">
+              <span className="mac-dot mac-dot--red" />
+              <span className="mac-dot mac-dot--yellow" />
+              <span className="mac-dot mac-dot--green" />
+              <span className="mac-nav-chevrons" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M15 18l-6-6 6-6" />
+                </svg>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 18l6-6-6-6" />
+                </svg>
+              </span>
+            </div>
+
+            <div className="mac-address-pill">
+              <svg className="mac-lock-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <span>Review Project</span>
+            </div>
+
+            <div className="mac-titlebar-right" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                <polyline points="16 6 12 2 8 6" />
+                <line x1="12" y1="2" x2="12" y2="15" />
+              </svg>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </div>
           </div>
 
           <div className="project-mac-body">
