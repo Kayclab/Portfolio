@@ -76,7 +76,6 @@ function CategoryIcon({ category }) {
         src={category.iconImage}
         alt=""
         className="project-mac-icon-img"
-        loading="lazy"
         decoding="async"
         draggable={false}
       />
@@ -132,7 +131,6 @@ function ProjectItemCard({ item, onOpen }) {
             src={item.previewImage}
             alt={item.title}
             className="mac-card-preview-img"
-            loading="lazy"
             decoding="async"
             draggable={false}
             onError={() => setPreviewErr(true)}
@@ -163,7 +161,6 @@ function ProjectItemCard({ item, onOpen }) {
               src={item.logoImage}
               alt={`${item.title} logo`}
               className="mac-card-logo-img"
-              loading="lazy"
               decoding="async"
               draggable={false}
               onError={() => setLogoErr(true)}
@@ -267,7 +264,6 @@ function ProjectDetailPopup({ item, categoryId, onClose }) {
                     src={item.mockupImage}
                     alt={`${item.title} mockup`}
                     className="project-detail-mockup-img"
-                    loading="lazy"
                     decoding="async"
                     onError={() => setMockupErr(true)}
                   />
@@ -292,7 +288,6 @@ function ProjectDetailPopup({ item, categoryId, onClose }) {
                       <img
                         src={item.logoImage}
                         alt=""
-                        loading="lazy"
                         decoding="async"
                         onError={() => setLogoErr(true)}
                       />
@@ -646,7 +641,6 @@ export default function ProjectSection() {
                       src={selectedDeckCard.image}
                       alt={selectedDeckCard.pillLabel}
                       className="particle-portrait-photo"
-                      loading="lazy"
                       decoding="async"
                       draggable={false}
                       style={{ opacity: 1 }}
@@ -838,7 +832,6 @@ export default function ProjectSection() {
                   src="/kucing%20mac.webp"
                   alt="Cat helper sticker"
                   className="project-mac-empty-cat"
-                  loading="lazy"
                   decoding="async"
                   draggable={false}
                 />

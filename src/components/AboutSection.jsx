@@ -124,7 +124,6 @@ export default function AboutSection() {
             className="about-hello-full"
             width={1192}
             height={1248}
-            loading="lazy"
             decoding="async"
             draggable={false}
           />
@@ -200,7 +199,6 @@ export default function AboutSection() {
               className="ipb-logo-sway"
               width={346}
               height={346}
-              loading="lazy"
               decoding="async"
               animate={{
                 x: [-6, 6, -6],

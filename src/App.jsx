@@ -13,11 +13,50 @@ import ProjectSection from './components/ProjectSection.jsx';
 const ContactSection = lazy(() => import('./components/ContactSection.jsx'));
 const GallerySection = lazy(() => import('./components/GallerySection.jsx'));
 
+const IDLE_PRELOAD_ASSETS = [
+  '/hello.webp',
+  '/Logo%20IPB.webp',
+  '/skills%20photo.webp',
+  '/kucing%20mac.webp',
+  '/Stiker%20Laptop%20dengan%20Simbol%20Kode.webp',
+  '/stiker%20design.webp',
+  '/stiker%20others.webp',
+  '/projects/card/web&app.webp',
+  '/projects/card/design.webp',
+  '/projects/card/others.webp',
+  '/contact/letter/kaila%20contact.webp',
+];
+
 gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
 
 export default function App() {
   const lenisRef = useRef(null);
+
+  // Prewarm key stickers & section visuals right after initial paint so they appear instantly on scroll/click
+  useEffect(() => {
+    let cancelled = false;
+    const prewarm = () => {
+      if (cancelled) return;
+      for (const src of IDLE_PRELOAD_ASSETS) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = src;
+      }
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(prewarm, { timeout: 1200 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(id);
+      };
+    }
+    const timer = window.setTimeout(prewarm, 450);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

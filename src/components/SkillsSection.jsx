@@ -222,7 +222,6 @@ const SKILL_CATEGORIES = [
               src={logo.src}
               alt={logo.name}
               className="skill-sticker-img"
-              loading={lazyLoad ? 'lazy' : 'eager'}
               decoding="async"
               draggable="false"
             />
@@ -325,7 +324,6 @@ const SKILL_CATEGORIES = [
                     src="/skills%20photo.webp"
                     alt="Rini profile polaroid"
                     className="skills-center-photo"
-                    loading="lazy"
                     decoding="async"
                     draggable="false"
                   />

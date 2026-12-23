@@ -457,10 +457,12 @@ export default function ContactSection() {
     const updateWidth = () => {
       const vw = window.innerWidth;
       setVwState(vw);
-      if (vw < 420) setEnvWidth(Math.max(296, vw - 28));
+      if (vw < 360) setEnvWidth(Math.max(272, vw - 24));
+      else if (vw < 420) setEnvWidth(Math.max(296, vw - 28));
       else if (vw < 540) setEnvWidth(Math.min(350, vw - 36));
       else if (vw < 860) setEnvWidth(Math.min(430, vw - 56));
       else if (vw < 1100) setEnvWidth(450);
+      else if (vw >= 1680) setEnvWidth(560);
       else setEnvWidth(500);
     };
     updateWidth();
@@ -468,12 +470,13 @@ export default function ContactSection() {
     return () => window.removeEventListener('resize', updateWidth);
   }, []);
 
-  // Keep burst stickers & sparkles visible and proportionally inside viewport on tablets & phones
+  // Keep burst stickers & sparkles visible and proportionally inside viewport on tablets, phones & large monitors
   const burstScale = useMemo(() => {
+    if (vwState >= 1680) return { x: 1.12, y: 1.08, size: 1.1 };
     if (vwState >= 1024) return { x: 1, y: 1, size: 1 };
     if (vwState >= 768) return { x: 0.72, y: 0.88, size: 0.82 };
     if (vwState >= 520) return { x: 0.56, y: 0.8, size: 0.68 };
-    return { x: 0.38, y: 0.72, size: 0.54 };
+    return { x: 0.36, y: 0.7, size: 0.52 };
   }, [vwState]);
 
   const g = useMemo(() => getEnvelopeGeometry(envWidth), [envWidth]);
@@ -828,7 +831,6 @@ export default function ContactSection() {
                     src="/contact/letter/kaila%20contact.webp"
                     alt="Kaila Puteri Iskandar"
                     className="contact-card-portrait"
-                    loading="lazy"
                     decoding="async"
                     draggable={false}
                   />
@@ -851,7 +853,6 @@ export default function ContactSection() {
                                 src={item.icon}
                                 alt=""
                                 className="contact-card-icon"
-                                loading="lazy"
                                 decoding="async"
                                 draggable={false}
                               />
